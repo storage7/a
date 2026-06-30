@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Abyss Stream</title>
+    <style>
+        :root { --bg: #121212; --text: #ffffff; --card: #1e1e1e; --accent: #bb86fc; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        header { text-align: center; margin-bottom: 20px; }
+        #video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .video-card { background-color: var(--card); border-radius: 10px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.3); transition: transform 0.2s; cursor: pointer; display: flex; flex-direction: column; }
+        .video-card:hover { transform: scale(1.02); }
+        .video-info { padding: 15px; flex-grow: 1; }
+        .video-title { font-size: 1.05em; margin: 0 0 8px 0; font-weight: bold; word-break: break-word; }
+        .video-meta { font-size: 0.85em; color: #aaa; }
+        .iframe-container { position: relative; width: 100%; padding-bottom: 56.25%; background: #000; }
+        .iframe-container iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+        .center-status { text-align: center; grid-column: 1 / -1; padding: 40px; color: #aaa; font-size: 1.1em; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>My Streaming Platform</h1>
+        <p>Direct Client-Side Fetch</p>
+    </header>
+
+    <main id="video-grid">
+        <div class="center-status">Loading library...</div>
+    </main>
+
+    <script>
+        // 1. PASTE YOUR API KEY HERE
+        const API_KEY = 'YOUR_API_KEY_HERE'; 
+        const BASE_URL = 'https://api.abyss.to/v1/resources';
+        
+        const grid = document.getElementById('video-grid');
+
+        // Clear out any old service workers that might block the direct fetch
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(registrations => {
+                for (let registration of registrations) {
+                    registration.unregister();
+                }
+            });
+        }
+
+        async function fetchResources(folderId = "", pageToken = "") {
+            if (!pageToken) {
+                grid.innerHTML = '<div class="center-status">Fetching data directly from Abyss.to...</div>';
+            }
+
+            try {
+                // Build the URL with your exposed API key
+                const urlObj = new URL(BASE_URL);
+                urlObj.searchParams.append('key', API_KEY);
+                
+                if (pageToken) urlObj.searchParams.append('pageToken', pageToken);
+                if (folderId) urlObj.searchParams.append('folderId', folderId);
+
+                const response = await fetch(urlObj.toString(), { method: 'GET' });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP Error ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                if (!pageToken) grid.innerHTML = ''; 
+
+                // Render back button if we are inside a folder
+                if (folderId !== "") {
+                    renderBackButton();
+                }
+
+                if (data.items && data.items.length > 0) {
+                    renderItems(data.items, data.domainEmbed);
+                } else if (!pageToken) {
+                    grid.innerHTML = '<div class="center-status">This directory is empty.</div>';
+                }
+
+                // Handle pagination with a safe delay
+                if (data.pageToken) {
+                    setTimeout(() => fetchResources(folderId, data.pageToken), 1000); 
+                }
+            } catch (error) {
+                console.error(error);
+                grid.innerHTML = `<div class="center-status" style="color:#ff5555;">Fetch blocked by browser. Make sure your API key is correct.</div>`;
+            }
+        }
+
+        function renderBackButton() {
+            const backBtn = document.createElement('div');
+            backBtn.className = 'video-card';
+            backBtn.innerHTML = `
+                <div style="padding: 30px; text-align: center; background: #2a2a2a; font-size: 35px;">🔙</div>
+                <div class="video-info">
+                    <h3 class="video-title">Go Back</h3>
+                    <div class="video-meta">Return to Root Directory</div>
+                </div>
+            `;
+            backBtn.onclick = () => fetchResources(""); 
+            grid.appendChild(backBtn);
+        }
+
+        function renderItems(items, domainEmbed) {
+            items.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'video-card';
+                
+                if (item.isDir) {
+                    card.innerHTML = `
+                        <div style="padding: 30px; text-align: center; background: #333; font-size: 40px;">📁</div>
+                        <div class="video-info">
+                            <h3 class="video-title">${item.name}</h3>
+                            <div class="video-meta">Folder</div>
+                        </div>
+                    `;
+                    card.onclick = () => fetchResources(item.id); 
+                } else {
+                    card.innerHTML = `
+                        <div class="iframe-container">
+                            <iframe src="https://${domainEmbed}/?v=${item.id}" allowfullscreen frameborder="0" scrolling="no"></iframe>
+                        </div>
+                        <div class="video-info">
+                            <h3 class="video-title">${item.name}</h3>
+                            <div class="video-meta">Resolutions: ${item.resolutions ? item.resolutions.join(', ') : 'Standard'}</div>
+                        </div>
+                    `;
+                }
+                grid.appendChild(card);
+            });
+        }
+
+        // Initialize
+        if (API_KEY === '7e1a103baa70bd707afccde543e635cd') {
+            grid.innerHTML = '<div class="center-status" style="color:#ff5555;">Setup Error: Please insert your API key on line 33.</div>';
+        } else {
+            fetchResources();
+        }
+    </script>
+</body>
+</html>
